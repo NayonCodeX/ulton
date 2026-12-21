@@ -203,7 +203,7 @@ class MemoryActivity : HudActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 row.addView(Button(this).apply {
-                    text = "মুছুন"
+                    this.text = "মুছুন"
                     isAllCaps = false
                     setOnClickListener {
                         val cur = Prefs.memoryList(this@MemoryActivity)
@@ -306,7 +306,7 @@ class TasksActivity : HudActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 row.addView(Button(this).apply {
-                    text = "মুছুন"
+                    this.text = "মুছুন"
                     isAllCaps = false
                     setOnClickListener {
                         val cur = Prefs.taskList(this@TasksActivity)
