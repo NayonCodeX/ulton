@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ulton_bg">#020A1C</color>
+    <color name="ulton_panel">#071A33</color>
+    <color name="ulton_accent">#00E5FF</color>
+    <color name="ulton_text">#EAF7FF</color>
+    <color name="ic_launcher_background">#020A1C</color>
+</resources>
