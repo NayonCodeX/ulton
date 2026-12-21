@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_hud"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageView android:id="@+id/imgLogo" android:layout_width="46dp" android:layout_height="46dp" android:src="@mipmap/ic_launcher" android:contentDescription="Ulton logo" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="10dp">
+                <TextView android:id="@+id/txtTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ULTON" android:textColor="#EAF7FF" android:textSize="24sp" android:textStyle="bold" android:letterSpacing="0.18" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="আপনার নিজের AI সহকারী • ULTON CORE" android:textColor="#8FD8F2" android:textSize="9sp" android:letterSpacing="0.12" />
+            </LinearLayout>
+            <TextView android:id="@+id/txtOnline" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="● ONLINE" android:textColor="#00E5FF" android:textSize="13sp" android:textStyle="bold" android:padding="8dp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
+            <TextView android:id="@+id/txtClock" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="--:--" android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" />
+            <TextView android:id="@+id/txtDate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="#A5F3FF" android:textSize="14sp" />
+        </LinearLayout>
+
+        <com.nayoncodex.ulton.CoreView
+            android:id="@+id/coreView"
+            android:layout_width="match_parent"
+            android:layout_height="300dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView android:id="@+id/txtName" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="U L T O N" android:textColor="#EAF7FF" android:textSize="30sp" android:textStyle="bold" />
+        <TextView android:id="@+id/txtStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="প্রস্তুত, মাস্টার" android:textColor="#00E5FF" android:textSize="16sp" />
+
+        <com.nayoncodex.ulton.WaveformView
+            android:id="@+id/waveView"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="2dp" />
+
+        <ScrollView android:id="@+id/chatScroll" android:layout_width="match_parent" android:layout_height="150dp" android:layout_marginTop="6dp">
+            <LinearLayout android:id="@+id/chatBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="10dp" />
+        </ScrollView>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
+            <LinearLayout android:id="@+id/panelSystem" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="10dp" android:layout_marginEnd="5dp">
+                <TextView android:id="@+id/lblSystem" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SYSTEM" android:textColor="#00E5FF" android:textSize="11sp" android:textStyle="bold" />
+                <TextView android:id="@+id/txtSystem" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="সব সিস্টেম ঠিক আছে" android:textColor="#EAF7FF" android:textSize="13sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/panelToday" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="10dp" android:layout_marginStart="5dp">
+                <TextView android:id="@+id/lblToday" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TODAY" android:textColor="#00E5FF" android:textSize="11sp" android:textStyle="bold" />
+                <TextView android:id="@+id/txtToday" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="কাজ বাকি: ০টি" android:textColor="#EAF7FF" android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
+            <Button android:id="@+id/btnHeadlines" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="📰 Headlines" android:textAllCaps="false" />
+            <Button android:id="@+id/btnTheme" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="🎨 থিম রং" android:textAllCaps="false" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:id="@+id/btnMemory" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Memory" android:textAllCaps="false" />
+            <Button android:id="@+id/btnSoul" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Soul" android:textAllCaps="false" />
+            <Button android:id="@+id/btnTasks" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Tasks" android:textAllCaps="false" />
+            <Button android:id="@+id/btnSettings" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Settings" android:textAllCaps="false" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+            <EditText android:id="@+id/inputText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Ulton-কে লিখুন..." android:textColor="#FFFFFF" android:textColorHint="#7FB8D8" android:padding="12dp" android:maxLines="3" />
+            <Button android:id="@+id/btnSend" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="➤" android:textSize="18sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center" android:layout_marginTop="6dp">
+            <Button android:id="@+id/btnStop" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="■ STOP" android:textAllCaps="false" />
+            <Button android:id="@+id/btnSpeaker" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔊" android:textSize="18sp" />
+            <Button android:id="@+id/btnMic" android:layout_width="84dp" android:layout_height="84dp" android:text="🎙" android:textSize="34sp" android:layout_marginStart="10dp" />
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="কথা বলতে মাইকে চাপ দিন — কল মোডে Ulton উত্তর দিয়ে আবার শুনবে" android:textColor="#8FD8F2" android:textSize="12sp" android:layout_marginTop="4dp" />
+
+        <TextView android:id="@+id/txtCredit" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Ulton v1.0.1 • Made by Nayon Ahamed (NayonCodeX)" android:textColor="#6FA8C8" android:textSize="11sp" android:layout_marginTop="14dp" />
+    </LinearLayout>
+</ScrollView>
