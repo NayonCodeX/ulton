@@ -1,0 +1,335 @@
+package com.nayoncodex.ulton
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+
+abstract class HudActivity : Activity() {
+    protected fun root(title: String): LinearLayout {
+        val scroll = ScrollView(this)
+        scroll.setBackgroundColor(Color.rgb(2, 10, 28))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 48, 48, 48)
+        }
+        scroll.addView(col)
+        setContentView(scroll)
+        val a = Prefs.accent(this)
+        col.addView(TextView(this).apply {
+            text = title
+            textSize = 24f
+            setTextColor(a.primary)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        return col
+    }
+
+    protected fun label(parent: LinearLayout, text: String) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(Color.rgb(165, 243, 255))
+            setPadding(0, 36, 0, 8)
+        })
+    }
+
+    protected fun note(parent: LinearLayout, text: String) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(Color.rgb(150, 200, 225))
+            setPadding(0, 10, 0, 10)
+        })
+    }
+
+    protected fun field(parent: LinearLayout, hint: String, value: String, password: Boolean = false, multiline: Boolean = false): EditText {
+        val a = Prefs.accent(this)
+        val e = EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(127, 184, 216))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f
+                setColor(Color.rgb(6, 24, 48))
+                setStroke(2, a.primary)
+            }
+            setPadding(32, 28, 32, 28)
+            if (password) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+            if (multiline) {
+                minLines = 3
+                gravity = Gravity.TOP
+            }
+        }
+        parent.addView(e)
+        return e
+    }
+
+    protected fun button(parent: LinearLayout, text: String, onClick: () -> Unit): Button {
+        val a = Prefs.accent(this)
+        val b = Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            setTextColor(Color.rgb(234, 247, 255))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f
+                setColor(Color.rgb(4, 40, 70))
+                setStroke(2, a.primary)
+            }
+            setOnClickListener { onClick() }
+        }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = 24
+        parent.addView(b, lp)
+        return b
+    }
+
+    protected fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    protected fun openUrl(url: String) {
+        if (!url.startsWith("https://")) { toast("নিরাপদ লিংক নয়"); return }
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (e: Exception) { toast("লিংক খোলা যায়নি") }
+    }
+}
+
+class SettingsActivity : HudActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        )
+        val col = root("⚙ Settings")
+        note(
+            col,
+            "আপনার নিজের ফ্রি API কী এখানে বসান। কী শুধু এই ফোনে এনক্রিপ্ট করে সেভ থাকে, " +
+                "সংশ্লিষ্ট সার্ভিস ছাড়া কোথাও পাঠানো হয় না। মস্তিষ্কের ক্রম: Gemini → Groq → Z.AI।"
+        )
+        label(col, "Gemini API Key (aistudio.google.com থেকে ফ্রি)")
+        val gemini = field(col, "Gemini key বসান", Prefs.geminiKey(this), password = true)
+        button(col, "Gemini কী পেতে সাইট খুলুন") { openUrl("https://aistudio.google.com/apikey") }
+        label(col, "Groq API Key (console.groq.com থেকে ফ্রি)")
+        val groq = field(col, "Groq key বসান", Prefs.groqKey(this), password = true)
+        button(col, "Groq কী পেতে সাইট খুলুন") { openUrl("https://console.groq.com/keys") }
+        label(col, "Z.AI API Key (z.ai থেকে ফ্রি, GLM-4.7-Flash)")
+        val zai = field(col, "Z.AI key বসান", Prefs.zaiKey(this), password = true)
+        button(col, "Z.AI কী পেতে সাইট খুলুন") { openUrl("https://z.ai") }
+        label(col, "NewsData.io API Key (খবরের শিরোনামের জন্য, ফ্রি)")
+        val news = field(col, "NewsData.io key বসান", Prefs.newsKey(this), password = true)
+        button(col, "NewsData.io কী পেতে সাইট খুলুন") { openUrl("https://newsdata.io") }
+        button(col, "💾 কী সেভ করুন") {
+            val ok = Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())
+            toast(if (ok) "কী সেভ হয়েছে, মাস্টার" else "কী সেভ হয়নি — ফাঁকা জায়গা/ভুল ফরম্যাট আছে কিনা দেখুন")
+        }
+        button(col, "🔌 সংযোগ টেস্ট করুন") {
+            if (!Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())) {
+                toast("কী সেভ হয়নি — ফরম্যাট ঠিক করুন"); return@button
+            }
+            toast("টেস্ট চলছে…")
+            AiClient.ask(this, emptyList(), "শুধু বলো: ঠিক আছে, মাস্টার।") { reply, provider, error ->
+                if (reply != null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("✅ সংযোগ ঠিক আছে ($provider)")
+                        .setMessage(reply)
+                        .setPositiveButton("ঠিক আছে", null).show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("❌ সংযোগ হয়নি")
+                        .setMessage(error ?: "অজানা সমস্যা")
+                        .setPositiveButton("ঠিক আছে", null).show()
+                }
+            }
+        }
+        label(col, "থিম রং")
+        button(col, "🎨 থিম রং বদলান (এখন: ${Prefs.accent(this).name})") {
+            val names = Themes.all.map { it.name }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("থিম রং বাছুন")
+                .setSingleChoiceItems(names, Prefs.themeIndex(this)) { dialog, which ->
+                    Prefs.setThemeIndex(this, which)
+                    dialog.dismiss()
+                    recreate()
+                }
+                .setNegativeButton("বাতিল", null).show()
+        }
+        note(col, "Ulton v1.0.1\nMade by Nayon Ahamed (NayonCodeX)")
+        button(col, "GitHub: NayonCodeX") { openUrl("https://github.com/NayonCodeX") }
+        button(col, "Facebook") { openUrl("https://www.facebook.com/NayonAhamedOfficial") }
+    }
+}
+
+class MemoryActivity : HudActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val col = root("🧠 Memory")
+        note(col, "মাস্টার সম্পর্কে তথ্য লিখে রাখুন — Ulton উত্তর দেওয়ার সময় এগুলো মনে রাখবে। সব তথ্য শুধু এই ফোনে থাকে।")
+        val input = field(col, "যেমন: আমার প্রিয় রং নীল", "")
+        val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun render() {
+            listBox.removeAllViews()
+            val items = Prefs.memoryList(this)
+            if (items.isEmpty()) note(listBox, "এখনো কিছু মনে রাখা হয়নি।")
+            items.forEachIndexed { index, item ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 12, 0, 12)
+                }
+                row.addView(TextView(this).apply {
+                    text = "• $item"
+                    textSize = 15f
+                    setTextColor(Color.rgb(234, 247, 255))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(Button(this).apply {
+                    text = "মুছুন"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val cur = Prefs.memoryList(this@MemoryActivity)
+                        if (index in cur.indices) {
+                            cur.removeAt(index)
+                            Prefs.saveMemory(this@MemoryActivity, cur)
+                            render()
+                        }
+                    }
+                })
+                listBox.addView(row)
+            }
+        }
+        button(col, "➕ Memory-তে যোগ করুন") {
+            val text = input.text.toString().trim().take(500)
+            if (text.isEmpty()) { toast("আগে কিছু লিখুন"); return@button }
+            val cur = Prefs.memoryList(this)
+            cur.add(text)
+            Prefs.saveMemory(this, cur)
+            input.setText("")
+            render()
+            toast("মনে রেখেছি, মাস্টার")
+        }
+        col.addView(listBox)
+        render()
+    }
+}
+
+class SoulActivity : HudActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val col = root("✨ Soul")
+        note(col, "Ulton-এর নাম, ডাক আর স্বভাব ঠিক করুন।")
+        label(col, "সহকারীর নাম")
+        val name = field(col, "Ulton", Prefs.assistantName(this))
+        label(col, "আপনাকে যেভাবে ডাকবে")
+        val title = field(col, "মাস্টার", Prefs.userTitle(this))
+        label(col, "স্বভাব / নির্দেশনা")
+        val personality = field(col, "স্বভাব লিখুন", Prefs.personality(this), multiline = true)
+        label(col, "গলার পিচ (কম = গভীর Ulton গলা)")
+        val pitch = SeekBar(this).apply {
+            max = 100
+            progress = ((Prefs.voicePitch(this@SoulActivity) - 0.5f) / 1.0f * 100).toInt().coerceIn(0, 100)
+        }
+        col.addView(pitch)
+        label(col, "কথার গতি")
+        val rate = SeekBar(this).apply {
+            max = 100
+            progress = ((Prefs.voiceRate(this@SoulActivity) - 0.5f) / 1.0f * 100).toInt().coerceIn(0, 100)
+        }
+        col.addView(rate)
+        button(col, "💾 Soul সেভ করুন") {
+            Prefs.saveSoul(
+                this,
+                name.text.toString().trim().ifEmpty { "Ulton" },
+                title.text.toString().trim().ifEmpty { "মাস্টার" },
+                personality.text.toString().trim()
+            )
+            Prefs.saveVoice(this, 0.5f + pitch.progress / 100f, 0.5f + rate.progress / 100f)
+            toast("Soul সেভ হয়েছে, মাস্টার")
+            finish()
+        }
+    }
+}
+
+class TasksActivity : HudActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val col = root("✅ Today Tasks")
+        val input = field(col, "নতুন কাজ লিখুন", "")
+        val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun render() {
+            listBox.removeAllViews()
+            val items = Prefs.taskList(this)
+            if (items.isEmpty()) note(listBox, "আজ কোনো কাজ নেই, মাস্টার।")
+            items.forEachIndexed { index, item ->
+                val done = item.startsWith("1|")
+                val text = item.drop(2)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 10, 0, 10)
+                }
+                row.addView(CheckBox(this).apply {
+                    isChecked = done
+                    setOnCheckedChangeListener { _, checked ->
+                        val cur = Prefs.taskList(this@TasksActivity)
+                        if (index in cur.indices) {
+                            cur[index] = (if (checked) "1|" else "0|") + text
+                            Prefs.saveTasks(this@TasksActivity, cur)
+                            render()
+                        }
+                    }
+                })
+                row.addView(TextView(this).apply {
+                    this.text = text
+                    textSize = 15f
+                    setTextColor(if (done) Color.rgb(120, 160, 185) else Color.rgb(234, 247, 255))
+                    if (done) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(Button(this).apply {
+                    text = "মুছুন"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val cur = Prefs.taskList(this@TasksActivity)
+                        if (index in cur.indices) {
+                            cur.removeAt(index)
+                            Prefs.saveTasks(this@TasksActivity, cur)
+                            render()
+                        }
+                    }
+                })
+                listBox.addView(row)
+            }
+        }
+        button(col, "➕ কাজ যোগ করুন") {
+            val text = input.text.toString().trim().take(500)
+            if (text.isEmpty()) { toast("আগে কাজ লিখুন"); return@button }
+            val cur = Prefs.taskList(this)
+            cur.add("0|$text")
+            Prefs.saveTasks(this, cur)
+            input.setText("")
+            render()
+        }
+        col.addView(listBox)
+        render()
+    }
+}
