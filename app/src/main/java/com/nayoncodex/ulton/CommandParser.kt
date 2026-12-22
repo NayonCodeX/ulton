@@ -227,7 +227,7 @@ object CommandParser {
         val urlMatch = Regex("(https?://\\S+|www\\.\\S+)").find(s)
         if (urlMatch != null) {
             var url = urlMatch.value.trimEnd('.', ',', ')')
-            if (url.startsWith("www.")) url = "https://$url"
+            if (url.startsWith("www.")) url = "https://" + url.removePrefix("www.")
             return UltonCommand.OpenUrl(url)
         }
 
