@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.PowerManager
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.cos
@@ -20,11 +21,50 @@ class CoreView @JvmOverloads constructor(
     var accent: Int = Color.rgb(0, 229, 255)
     var accentLight: Int = Color.rgb(165, 243, 255)
     var state: CoreState = CoreState.IDLE
+        set(value) {
+            field = value
+            contentDescription = when (value) {
+                CoreState.IDLE -> "Ulton Core, প্রস্তুত"
+                CoreState.LISTENING -> "Ulton Core, শুনছে"
+                CoreState.THINKING -> "Ulton Core, ভাবছে"
+                CoreState.SPEAKING -> "Ulton Core, বলছে"
+            }
+            if (animating) invalidate()
+        }
     private var angle = 0f
     private var pulse = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arcRect = RectF()
+    private val segRect = RectF()
+    private var animating = false
 
-    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
+    init {
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+        contentDescription = "Ulton Core, প্রস্তুত"
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        animating = true
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        animating = false
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        animating = visibility == VISIBLE && isShown
+        if (animating) invalidate()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        animating = visibility == VISIBLE
+        if (animating) invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -75,7 +115,7 @@ class CoreView @JvmOverloads constructor(
         // thick arcs rotating
         paint.strokeWidth = r * 0.075f
         paint.strokeCap = Paint.Cap.ROUND
-        val arcRect = RectF(cx - pr * 0.79f, cy - pr * 0.79f, cx + pr * 0.79f, cy + pr * 0.79f)
+        arcRect.set(cx - pr * 0.79f, cy - pr * 0.79f, cx + pr * 0.79f, cy + pr * 0.79f)
         canvas.drawArc(arcRect, angle - 55f, 170f, false, paint)
         canvas.drawArc(arcRect, angle + 135f, 170f, false, paint)
         // light ring
@@ -86,14 +126,15 @@ class CoreView @JvmOverloads constructor(
         paint.color = accent
         paint.strokeWidth = r * 0.07f
         paint.strokeCap = Paint.Cap.BUTT
-        val segRect = RectF(cx - pr * 0.56f, cy - pr * 0.56f, cx + pr * 0.56f, cy + pr * 0.56f)
+        segRect.set(cx - pr * 0.56f, cy - pr * 0.56f, cx + pr * 0.56f, cy + pr * 0.56f)
         for (i in 0 until 20) {
             canvas.drawArc(segRect, -angle * 1.6f + i * 18f + 3f, 11f, false, paint)
         }
         // orbit dots
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
-        for ((deg, rr, sz) in listOf(Triple(-35f, 0.97f, 0.032f), Triple(155f, 0.97f, 0.026f), Triple(75f, 0.905f, 0.022f))) {
+        for (i in ORBIT_DEG.indices) {
+            val deg = ORBIT_DEG[i]; val rr = ORBIT_R[i]; val sz = ORBIT_S[i]
             val a = Math.toRadians((deg + angle).toDouble())
             canvas.drawCircle(
                 cx + pr * rr * cos(a).toFloat(), cy + pr * rr * sin(a).toFloat(), r * sz, paint
@@ -115,7 +156,23 @@ class CoreView @JvmOverloads constructor(
         canvas.drawText("U", cx, cy - (fm.ascent + fm.descent) / 2f, paint)
         paint.isFakeBoldText = false
 
-        postInvalidateDelayed(33)
+        if (animating && isShown) {
+            val saver = try {
+                (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+            } catch (e: Exception) { false }
+            val delay = when {
+                saver -> 200L
+                state == CoreState.IDLE -> 66L
+                else -> 33L
+            }
+            postInvalidateDelayed(delay)
+        }
+    }
+
+    companion object {
+        private val ORBIT_DEG = floatArrayOf(-35f, 155f, 75f)
+        private val ORBIT_R = floatArrayOf(0.97f, 0.97f, 0.905f)
+        private val ORBIT_S = floatArrayOf(0.032f, 0.026f, 0.022f)
     }
 }
 
@@ -124,6 +181,30 @@ class WaveformView @JvmOverloads constructor(
 ) : View(context, attrs) {
     var accent: Int = Color.rgb(0, 229, 255)
     var active: Boolean = false
+        set(value) {
+            field = value
+            contentDescription = if (value) "ভয়েস ওয়েভফর্ম, সক্রিয়" else "ভয়েস ওয়েভফর্ম"
+            invalidate()
+        }
+    private var attached = false
+
+    init { contentDescription = "ভয়েস ওয়েভফর্ম" }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        attached = true
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        attached = false
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) invalidate()
+    }
     private var t = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
@@ -144,6 +225,6 @@ class WaveformView @JvmOverloads constructor(
             val x = gap * i + gap / 2f
             canvas.drawLine(x, cy - h, x, cy + h, paint)
         }
-        postInvalidateDelayed(50)
+        if (attached && isShown && active) postInvalidateDelayed(50)
     }
 }
