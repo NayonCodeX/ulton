@@ -80,6 +80,21 @@ class ProviderLogicTest {
         assertEquals(false, ProviderLogic.isRetryable(ProviderErrorKind.RATE_LIMIT))
     }
 
+    @Test fun tenBrainsOrder() {
+        assertEquals(10, ProviderLogic.BASE_ORDER.size)
+        assertEquals(
+            listOf("Gemini", "Groq", "Z.AI", "OpenRouter", "SambaNova", "Cloudflare", "Cohere", "NVIDIA", "Kilo", "OVHcloud"),
+            ProviderLogic.BASE_ORDER
+        )
+        assertTrue(ProviderLogic.KEYLESS.containsAll(listOf("Kilo", "OVHcloud")))
+        val now = 1_000_000L
+        val health = mapOf(
+            "Kilo" to ProviderHealth("Kilo", ProviderErrorKind.RATE_LIMIT, now, now + 60_000)
+        )
+        val order = ProviderLogic.orderProviders(listOf("Kilo", "OVHcloud", "NVIDIA"), health, now)
+        assertEquals(listOf("NVIDIA", "OVHcloud", "Kilo"), order)
+    }
+
     @Test fun statusLine() {
         val now = 1_000_000L
         val line = ProviderLogic.statusLineBn(
@@ -90,5 +105,7 @@ class ProviderLogicTest {
         assertTrue(line.contains("Gemini ✓"))
         assertTrue(line.contains("Groq: কী নেই"))
         assertTrue(line.contains("Z.AI: প্রস্তুত"))
+        assertTrue(line.contains("OpenRouter: কী নেই"))
+        assertTrue(line.contains("Kilo: কী নেই"))
     }
 }
