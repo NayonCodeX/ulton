@@ -21,7 +21,7 @@ import android.widget.Toast
 abstract class HudActivity : Activity() {
     protected fun root(title: String): LinearLayout {
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(Color.rgb(2, 10, 28))
+        scroll.setBackgroundColor(Prefs.design(this).bg)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 48, 48, 48)
@@ -66,7 +66,7 @@ abstract class HudActivity : Activity() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 18f
-                setColor(Color.rgb(6, 24, 48))
+                setColor(Prefs.design(this@HudActivity).panel)
                 setStroke(2, a.primary)
             }
             setPadding(32, 28, 32, 28)
@@ -92,7 +92,7 @@ abstract class HudActivity : Activity() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 18f
-                setColor(Color.rgb(4, 40, 70))
+                setColor(Prefs.design(this@HudActivity).panel)
                 setStroke(2, a.primary)
             }
             setOnClickListener { onClick() }
@@ -124,7 +124,7 @@ class SettingsActivity : HudActivity() {
         note(
             col,
             "আপনার নিজের ফ্রি API কী এখানে বসান। কী শুধু এই ফোনে এনক্রিপ্ট করে সেভ থাকে, " +
-                "সংশ্লিষ্ট সার্ভিস ছাড়া কোথাও পাঠানো হয় না। মস্তিষ্কের ক্রম: Gemini → Groq → Z.AI।"
+                "সংশ্লিষ্ট সার্ভিস ছাড়া কোথাও পাঠানো হয় না। মস্তিষ্কের ক্রম: Gemini → Groq → Z.AI → OpenRouter → SambaNova → Cloudflare → Cohere → NVIDIA → Kilo (কী লাগে না) → OVHcloud (কী লাগে না)। যেটার কী বসাবেন শুধু সেটাই চলবে।"
         )
         label(col, "Gemini API Key (aistudio.google.com থেকে ফ্রি)")
         val gemini = field(col, "Gemini key বসান", Prefs.geminiKey(this), password = true)
@@ -135,11 +135,49 @@ class SettingsActivity : HudActivity() {
         label(col, "Z.AI API Key (z.ai থেকে ফ্রি, GLM-4.7-Flash)")
         val zai = field(col, "Z.AI key বসান", Prefs.zaiKey(this), password = true)
         button(col, "Z.AI কী পেতে সাইট খুলুন") { openUrl("https://z.ai") }
+        label(col, "OpenRouter API Key (openrouter.ai থেকে ফ্রি; ফ্রি মডেল দিনে ~৫০ রিকোয়েস্ট)")
+        val openRouter = field(col, "OpenRouter key বসান", Prefs.openRouterKey(this), password = true)
+        button(col, "OpenRouter কী পেতে সাইট খুলুন") { openUrl("https://openrouter.ai/settings/keys") }
+        label(col, "SambaNova API Key (cloud.sambanova.ai থেকে ফ্রি; দিনে ~২০ রিকোয়েস্ট/মডেল)")
+        val sambaNova = field(col, "SambaNova key বসান", Prefs.sambaNovaKey(this), password = true)
+        button(col, "SambaNova কী পেতে সাইট খুলুন") { openUrl("https://cloud.sambanova.ai") }
+        label(col, "Cloudflare Workers AI (দিনে ১০,০০০ Neurons ফ্রি) — Account ID + API Token দুটোই লাগবে")
+        val cfAccount = field(col, "Cloudflare Account ID বসান", Prefs.cloudflareAccountId(this), password = true)
+        val cfToken = field(col, "Cloudflare API Token বসান", Prefs.cloudflareToken(this), password = true)
+        button(col, "Cloudflare টোকেন পেতে সাইট খুলুন") { openUrl("https://dash.cloudflare.com/profile/api-tokens") }
+        label(col, "Cohere API Key (dashboard.cohere.com থেকে ফ্রি trial; মাসে ১,০০০ কল)")
+        val cohere = field(col, "Cohere key বসান", Prefs.cohereKey(this), password = true)
+        button(col, "Cohere কী পেতে সাইট খুলুন") { openUrl("https://dashboard.cohere.com/api-keys") }
+        label(col, "NVIDIA API Key (build.nvidia.com থেকে ফ্রি nvapi কী; ফোন যাচাই লাগতে পারে, ~৪০ রিকোয়েস্ট/মিনিট)")
+        val nvidia = field(col, "NVIDIA key বসান", Prefs.nvidiaKey(this), password = true)
+        button(col, "NVIDIA কী পেতে সাইট খুলুন") { openUrl("https://build.nvidia.com") }
+        label(col, "কী ছাড়া মস্তিষ্ক (anonymous relay, গ্যারান্টি নেই — চাইলে বন্ধ করুন)")
+        val kiloCheck = CheckBox(this).apply {
+            text = "Kilo চালু (কী লাগে না, ঘণ্টায় ~১০০–২০০ রিকোয়েস্ট/IP; প্রশ্ন relay হয়ে যায়, ব্যক্তিগত তথ্য দেবেন না)"
+            isChecked = Prefs.kiloEnabled(this@SettingsActivity)
+            setTextColor(Color.rgb(234, 247, 255))
+        }
+        col.addView(kiloCheck)
+        val ovhCheck = CheckBox(this).apply {
+            text = "OVHcloud চালু (কী লাগে না, মিনিটে ২ রিকোয়েস্ট/IP)"
+            isChecked = Prefs.ovhEnabled(this@SettingsActivity)
+            setTextColor(Color.rgb(234, 247, 255))
+        }
+        col.addView(ovhCheck)
         label(col, "NewsData.io API Key (খবরের শিরোনামের জন্য, ফ্রি)")
         val news = field(col, "NewsData.io key বসান", Prefs.newsKey(this), password = true)
         button(col, "NewsData.io কী পেতে সাইট খুলুন") { openUrl("https://newsdata.io") }
+        fun saveAll(): Boolean {
+            Prefs.setKeylessEnabled(this, kiloCheck.isChecked, ovhCheck.isChecked)
+            return Prefs.saveKeys(
+                this, gemini.text.toString(), groq.text.toString(), zai.text.toString(),
+                news.text.toString(), openRouter.text.toString(), sambaNova.text.toString(),
+                cfToken.text.toString(), cfAccount.text.toString(), cohere.text.toString(),
+                nvidia.text.toString()
+            )
+        }
         button(col, "💾 কী সেভ করুন") {
-            val ok = Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())
+            val ok = saveAll()
             toast(if (ok) "কী সেভ হয়েছে, মাস্টার" else "কী সেভ হয়নি — ফাঁকা জায়গা/ভুল ফরম্যাট আছে কিনা দেখুন")
         }
         label(col, "মস্তিষ্কের অবস্থা")
@@ -151,17 +189,13 @@ class SettingsActivity : HudActivity() {
         col.addView(statusView)
         fun refreshStatus() {
             val health = Prefs.providerHealth(this)
-            val hasKeys = mapOf(
-                "Gemini" to Prefs.geminiKey(this).isNotEmpty(),
-                "Groq" to Prefs.groqKey(this).isNotEmpty(),
-                "Z.AI" to Prefs.zaiKey(this).isNotEmpty()
-            )
+            val hasKeys = AiClient.providerKeys(this).mapValues { it.value.isNotEmpty() }
             statusView.text = ProviderLogic.statusLineBn(health, hasKeys, System.currentTimeMillis())
         }
         refreshStatus()
         for (provider in ProviderLogic.BASE_ORDER) {
             button(col, "🔌 $provider টেস্ট করুন") {
-                if (!Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())) {
+                if (!saveAll()) {
                     toast("কী সেভ হয়নি — ফরম্যাট ঠিক করুন"); return@button
                 }
                 toast("$provider টেস্ট চলছে…")
@@ -200,10 +234,46 @@ class SettingsActivity : HudActivity() {
             col,
             "• মাইক শুধু আপনি চাপ দিলেই চালু হয়; গোপন রেকর্ডিং কখনো নয়।\n" +
                 "• আপনার কথা ফোনের speech সার্ভিসে যায় (যেমন Google), সেটা ক্লাউড হতে পারে।\n" +
-                "• লেখা প্রশ্ন বেছে নেওয়া AI প্রোভাইডারে (Gemini/Groq/Z.AI) যায়।\n" +
+                "• লেখা প্রশ্ন বেছে নেওয়া AI প্রোভাইডারে যায় (Gemini/Groq/Z.AI/OpenRouter/SambaNova/Cloudflare/Cohere/NVIDIA, আর চালু থাকলে Kilo/OVHcloud relay)।\n" +
+                "• Kilo/OVHcloud কী ছাড়া anonymous relay — গ্যারান্টি নেই, ব্যক্তিগত তথ্য দেবেন না; Settings থেকে বন্ধ করা যায়।\n" +
                 "• লোকেশন শুধু আবহাওয়ার জন্য Open-Meteo-তে যায়, তাও চাপ দিলে।\n" +
                 "• NewsData.io কী খবরের অনুরোধের সঙ্গে ওই সার্ভিসে যায়।\n" +
-                "• সব API কী শুধু এই ফোনে এনক্রিপ্ট করে থাকে, লগে কখনো যায় না।"
+                "• সব API কী শুধু এই ফোনে এনক্রিপ্ট করে থাকে, লগে কখনো যায় না।\n" +
+                "• অটো-আপডেট: অ্যাপ খুললে GitHub-এর version.json চেক হয়; নতুন ভার্সন থাকলে ডাউনলোড করে ইনস্টল স্ক্রিন খোলে — শেষ Install ট্যাপ আপনারই (Android-এর নিয়ম), চুপচাপ ইনস্টল হয় না।\n" +
+                "• ভয়েস কমান্ড ফোনেই চলে: অ্যাপ খোলা, টর্চ, ভলিউম, অ্যালার্ম/টাইমার, ডিজাইন বদল। কল/SMS-এ আগে জিজ্ঞেস করে ডায়ালার/মেসেজ অ্যাপ খোলে — পাঠানো/কল আপনার ট্যাপে। ব্রাইটনেসে আলাদা অনুমতি লাগে। কন্টাক্ট পড়া হয় না।"
+        )
+        label(col, "ডিজাইন লুক")
+        button(col, "🎨 ডিজাইন বদলান (এখন: ${Prefs.design(this).name})") {
+            val names = Designs.all.map { it.name }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("ডিজাইন লুক বাছুন")
+                .setSingleChoiceItems(names, Prefs.designIndex(this)) { dialog, which ->
+                    Prefs.setDesignIndex(this, which)
+                    dialog.dismiss()
+                    recreate()
+                }
+                .setNegativeButton("বাতিল", null).show()
+        }
+        note(col, "ভয়েসেও বলা যায়: \"ডিজাইন বদলাও\", \"নিয়ন লুক\", \"মিনিমাল করো\", \"রঙ লাল করো\"।")
+        label(col, "অটো-আপডেট")
+        note(
+            col,
+            "এখনকার ভার্সন: v${UpdateManager.currentVersionName(this)}। অ্যাপ খুললে নিজে থেকে আপডেট চেক হয়। " +
+                "নতুন ভার্সন এলে ডাউনলোড করে ইনস্টল স্ক্রিন খুলবে — শেষ Install ট্যাপটা আপনারই লাগবে।"
+        )
+        button(col, "🔄 এখনই আপডেট চেক করুন") { UpdateManager.check(this, manual = true) }
+        label(col, "ভয়েস / টেক্সট কমান্ড")
+        note(
+            col,
+            "বলুন বা লিখুন:\n" +
+                "• \"Facebook খোলো\" / \"YouTube খোলো\" / \"WhatsApp খোলো\" (পরিচিত অ্যাপ + নাম ধরে যেকোনো অ্যাপ)\n" +
+                "• \"টর্চ জ্বালাও / নিভাও\", \"ভলিউম বাড়াও / কমাও / মিউট\", \"ব্রাইটনেস বাড়াও\"\n" +
+                "• \"WiFi সেটিংস\", \"Bluetooth সেটিংস\"\n" +
+                "• \"সকাল ৭টায় অ্যালার্ম দাও\", \"৫ মিনিটের টাইমার\"\n" +
+                "• \"017… কল করো\", \"017… নম্বরে মেসেজ পাঠাও …\" (আগে জিজ্ঞেস করবে)\n" +
+                "• \"… খুঁজো\" (ওয়েব সার্চ), \"ব্যাটারি কত\", \"কয়টা বাজে\", \"আজ কত তারিখ\"\n" +
+                "• \"ডিজাইন বদলাও\", \"নিয়ন লুক\", \"রঙ নীল করো\"\n" +
+                "বাকি সব প্রশ্ন AI মস্তিষ্কে যাবে।"
         )
         label(col, "থিম রং")
         button(col, "🎨 থিম রং বদলান (এখন: ${Prefs.accent(this).name})") {
@@ -217,7 +287,7 @@ class SettingsActivity : HudActivity() {
                 }
                 .setNegativeButton("বাতিল", null).show()
         }
-        note(col, "Ulton v1.1.0\nMade by Nayon Ahamed (NayonCodeX)")
+        note(col, "Ulton v1.2.0\nMade by Nayon Ahamed (NayonCodeX)")
         button(col, "GitHub: NayonCodeX") { openUrl("https://github.com/NayonCodeX") }
         button(col, "Facebook") { openUrl("https://www.facebook.com/NayonAhamedOfficial") }
     }

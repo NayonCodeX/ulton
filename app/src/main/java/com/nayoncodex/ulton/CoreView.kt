@@ -20,6 +20,11 @@ class CoreView @JvmOverloads constructor(
 
     var accent: Int = Color.rgb(0, 229, 255)
     var accentLight: Int = Color.rgb(165, 243, 255)
+    /** Design preset: 0 classic, 1 neon, 2 minimal, 3 cyber, 4 sunset. */
+    var ringStyle: Int = 0
+        set(value) { field = value; invalidate() }
+    var speedMul: Float = 1.0f
+    var glowAlpha: Int = 10
     var state: CoreState = CoreState.IDLE
         set(value) {
             field = value
@@ -77,7 +82,7 @@ class CoreView @JvmOverloads constructor(
             CoreState.THINKING -> 2.6f
             CoreState.SPEAKING -> 1.0f
         }
-        angle = (angle + speed) % 360f
+        angle = (angle + speed * speedMul) % 360f
         pulse += 0.09f
         val pulseAmp = when (state) {
             CoreState.IDLE -> 0.015f
@@ -89,9 +94,10 @@ class CoreView @JvmOverloads constructor(
 
         // glow
         paint.style = Paint.Style.FILL
-        for (i in 6 downTo 1) {
+        val glowLayers = if (ringStyle == 2) 3 else 6
+        for (i in glowLayers downTo 1) {
             paint.color = accent
-            paint.alpha = 10
+            paint.alpha = glowAlpha
             canvas.drawCircle(cx, cy, pr * (0.45f + i * 0.09f), paint)
         }
         paint.alpha = 255
@@ -100,10 +106,12 @@ class CoreView @JvmOverloads constructor(
         paint.style = Paint.Style.STROKE
         paint.color = accent
         paint.strokeWidth = r * 0.012f
-        for (i in 0 until 72) {
-            val a = Math.toRadians((i * 5 + angle * 0.4f).toDouble())
+        val tickCount = when (ringStyle) { 2 -> 24; 3 -> 96; else -> 72 }
+        val tickStep = 360f / tickCount
+        for (i in 0 until tickCount) {
+            val a = Math.toRadians((i * tickStep + angle * 0.4f).toDouble())
             val r1 = pr * 0.94f
-            val r2 = pr * (if (i % 6 == 0) 1.0f else 0.97f)
+            val r2 = pr * (if (i % (tickCount / 12).coerceAtLeast(1) == 0) 1.0f else 0.97f)
             canvas.drawLine(
                 cx + r1 * cos(a).toFloat(), cy + r1 * sin(a).toFloat(),
                 cx + r2 * cos(a).toFloat(), cy + r2 * sin(a).toFloat(), paint
@@ -113,8 +121,8 @@ class CoreView @JvmOverloads constructor(
         paint.strokeWidth = r * 0.014f
         canvas.drawCircle(cx, cy, pr * 0.905f, paint)
         // thick arcs rotating
-        paint.strokeWidth = r * 0.075f
-        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = r * when (ringStyle) { 2 -> 0.035f; 4 -> 0.10f; 1 -> 0.09f; else -> 0.075f }
+        paint.strokeCap = if (ringStyle == 3) Paint.Cap.SQUARE else Paint.Cap.ROUND
         arcRect.set(cx - pr * 0.79f, cy - pr * 0.79f, cx + pr * 0.79f, cy + pr * 0.79f)
         canvas.drawArc(arcRect, angle - 55f, 170f, false, paint)
         canvas.drawArc(arcRect, angle + 135f, 170f, false, paint)
@@ -127,8 +135,10 @@ class CoreView @JvmOverloads constructor(
         paint.strokeWidth = r * 0.07f
         paint.strokeCap = Paint.Cap.BUTT
         segRect.set(cx - pr * 0.56f, cy - pr * 0.56f, cx + pr * 0.56f, cy + pr * 0.56f)
-        for (i in 0 until 20) {
-            canvas.drawArc(segRect, -angle * 1.6f + i * 18f + 3f, 11f, false, paint)
+        val segCount = when (ringStyle) { 2 -> 8; 3 -> 36; else -> 20 }
+        val segStep = 360f / segCount
+        for (i in 0 until segCount) {
+            canvas.drawArc(segRect, -angle * 1.6f + i * segStep + segStep * 0.17f, segStep * 0.61f, false, paint)
         }
         // orbit dots
         paint.style = Paint.Style.FILL

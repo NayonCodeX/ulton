@@ -29,13 +29,68 @@ object Themes {
     )
 }
 
+/** Preset look: background, panel, accent, core ring style/speed, waveform colour. */
+data class DesignPreset(
+    val name: String,
+    val bg: Int,
+    val panel: Int,
+    val primary: Int,
+    val light: Int,
+    val wave: Int,
+    val ringStyle: Int, // 0 classic, 1 neon, 2 minimal, 3 cyber, 4 sunset
+    val speedMul: Float,
+    val corner: Float,
+    val glowAlpha: Int
+)
+
+object Designs {
+    val all = listOf(
+        DesignPreset(
+            "ক্লাসিক HUD (Classic)", Color.rgb(2, 10, 28), Color.rgb(6, 24, 48),
+            Color.rgb(0, 229, 255), Color.rgb(165, 243, 255), Color.rgb(0, 229, 255),
+            ringStyle = 0, speedMul = 1.0f, corner = 18f, glowAlpha = 10
+        ),
+        DesignPreset(
+            "নিয়ন (Neon)", Color.rgb(14, 2, 26), Color.rgb(34, 6, 54),
+            Color.rgb(255, 64, 220), Color.rgb(255, 190, 245), Color.rgb(0, 255, 200),
+            ringStyle = 1, speedMul = 1.4f, corner = 26f, glowAlpha = 22
+        ),
+        DesignPreset(
+            "মিনিমাল (Minimal)", Color.rgb(12, 14, 18), Color.rgb(26, 30, 38),
+            Color.rgb(220, 232, 245), Color.rgb(160, 175, 195), Color.rgb(180, 200, 220),
+            ringStyle = 2, speedMul = 0.5f, corner = 8f, glowAlpha = 4
+        ),
+        DesignPreset(
+            "সাইবার ম্যাট্রিক্স (Cyber)", Color.rgb(0, 10, 5), Color.rgb(4, 28, 14),
+            Color.rgb(0, 255, 120), Color.rgb(170, 255, 205), Color.rgb(0, 255, 120),
+            ringStyle = 3, speedMul = 1.8f, corner = 4f, glowAlpha = 12
+        ),
+        DesignPreset(
+            "সানসেট সোনালি (Sunset)", Color.rgb(28, 10, 4), Color.rgb(54, 26, 10),
+            Color.rgb(255, 170, 40), Color.rgb(255, 225, 170), Color.rgb(255, 120, 70),
+            ringStyle = 4, speedMul = 0.7f, corner = 22f, glowAlpha = 16
+        )
+    )
+}
+
 object Prefs {
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences("ulton", Context.MODE_PRIVATE)
 
     fun themeIndex(ctx: Context) = sp(ctx).getInt("theme", 0).coerceIn(0, Themes.all.lastIndex)
-    fun setThemeIndex(ctx: Context, i: Int) = sp(ctx).edit().putInt("theme", i).apply()
-    fun accent(ctx: Context) = Themes.all[themeIndex(ctx)]
+    /** Colour pick = accent override on top of the current design preset. */
+    fun setThemeIndex(ctx: Context, i: Int) =
+        sp(ctx).edit().putInt("theme", i).putBoolean("accent_override", true).apply()
+    fun accent(ctx: Context): Accent =
+        if (sp(ctx).getBoolean("accent_override", false)) Themes.all[themeIndex(ctx)]
+        else Designs.all[designIndex(ctx)].let { Accent(it.name, it.primary, it.light) }
+
+    fun designIndex(ctx: Context) = sp(ctx).getInt("design", 0).coerceIn(0, Designs.all.lastIndex)
+    fun design(ctx: Context) = Designs.all[designIndex(ctx)]
+    /** Applying a preset clears any colour override so the look is complete. */
+    fun setDesignIndex(ctx: Context, i: Int) =
+        sp(ctx).edit().putInt("design", i.coerceIn(0, Designs.all.lastIndex))
+            .putBoolean("accent_override", false).apply()
 
     // Soul
     fun assistantName(ctx: Context) = sp(ctx).getString("soul_name", "Ulton") ?: "Ulton"
@@ -71,9 +126,27 @@ object Prefs {
     fun groqKey(ctx: Context) = decrypt(sp(ctx).getString("k_groq", "") ?: "")
     fun zaiKey(ctx: Context) = decrypt(sp(ctx).getString("k_zai", "") ?: "")
     fun newsKey(ctx: Context) = decrypt(sp(ctx).getString("k_news", "") ?: "")
+    fun openRouterKey(ctx: Context) = decrypt(sp(ctx).getString("k_openrouter", "") ?: "")
+    fun sambaNovaKey(ctx: Context) = decrypt(sp(ctx).getString("k_sambanova", "") ?: "")
+    fun cloudflareToken(ctx: Context) = decrypt(sp(ctx).getString("k_cf_token", "") ?: "")
+    fun cloudflareAccountId(ctx: Context) = decrypt(sp(ctx).getString("k_cf_account", "") ?: "")
+    fun cohereKey(ctx: Context) = decrypt(sp(ctx).getString("k_cohere", "") ?: "")
+    fun nvidiaKey(ctx: Context) = decrypt(sp(ctx).getString("k_nvidia", "") ?: "")
+    // Keyless anonymous lanes (no key; relay service, no SLA) — user can turn off.
+    fun kiloEnabled(ctx: Context) = sp(ctx).getBoolean("kilo_enabled", true)
+    fun ovhEnabled(ctx: Context) = sp(ctx).getBoolean("ovh_enabled", true)
+    fun setKeylessEnabled(ctx: Context, kilo: Boolean, ovh: Boolean) =
+        sp(ctx).edit().putBoolean("kilo_enabled", kilo).putBoolean("ovh_enabled", ovh).apply()
     /** Returns false if a non-empty key could not be encrypted (nothing is saved then). */
-    fun saveKeys(ctx: Context, gemini: String, groq: String, zai: String = "", news: String = ""): Boolean {
-        val plain = listOf(gemini.trim(), groq.trim(), zai.trim(), news.trim())
+    fun saveKeys(
+        ctx: Context, gemini: String, groq: String, zai: String = "", news: String = "",
+        openRouter: String = "", sambaNova: String = "", cfToken: String = "",
+        cfAccount: String = "", cohere: String = "", nvidia: String = ""
+    ): Boolean {
+        val plain = listOf(
+            gemini.trim(), groq.trim(), zai.trim(), news.trim(), openRouter.trim(),
+            sambaNova.trim(), cfToken.trim(), cfAccount.trim(), cohere.trim(), nvidia.trim()
+        )
         if (plain.any { it.length > 512 || it.any { c -> c.isWhitespace() } }) return false
         val enc = plain.map { encrypt(it) }
         if (plain.zip(enc).any { (p, e) -> p.isNotEmpty() && e.isEmpty() }) return false
@@ -81,6 +154,12 @@ object Prefs {
             .putString("k_groq", enc[1])
             .putString("k_zai", enc[2])
             .putString("k_news", enc[3])
+            .putString("k_openrouter", enc[4])
+            .putString("k_sambanova", enc[5])
+            .putString("k_cf_token", enc[6])
+            .putString("k_cf_account", enc[7])
+            .putString("k_cohere", enc[8])
+            .putString("k_nvidia", enc[9])
             .remove("provider_health").apply()
         return true
     }

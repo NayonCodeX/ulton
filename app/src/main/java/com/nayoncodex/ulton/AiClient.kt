@@ -40,17 +40,13 @@ object AiClient {
     ): RequestHandle {
         val handle = RequestHandle()
         val appCtx = ctx.applicationContext
-        val keys = mapOf(
-            "Gemini" to Prefs.geminiKey(appCtx),
-            "Groq" to Prefs.groqKey(appCtx),
-            "Z.AI" to Prefs.zaiKey(appCtx)
-        )
+        val keys = providerKeys(appCtx)
         val system = buildSystem(appCtx)
         Thread {
             val startMs = System.currentTimeMillis()
             val available = ProviderLogic.BASE_ORDER.filter { !keys[it].isNullOrEmpty() }
             if (available.isEmpty()) {
-                if (!handle.cancelled) post { callback(null, "", "কোনো API কী দেওয়া হয়নি") }
+                if (!handle.cancelled) post { callback(null, "", "কোনো API কী দেওয়া হয়নি, keyless মস্তিষ্কও বন্ধ") }
                 return@Thread
             }
             val health = Prefs.providerHealth(appCtx)
@@ -72,7 +68,7 @@ object AiClient {
                 while (true) {
                     attempt++
                     try {
-                        val reply = callProvider(provider, keys[provider] ?: "", system, history, userText, handle)
+                        val reply = callProvider(appCtx, provider, keys[provider] ?: "", system, history, userText, handle)
                         if (handle.cancelled) return@Thread
                         Prefs.recordProviderSuccess(appCtx, provider)
                         post { if (!handle.cancelled) callback(reply, provider, null) }
@@ -106,6 +102,24 @@ object AiClient {
         return handle
     }
 
+    /** Key per provider; keyless lanes get a sentinel when enabled, "" when disabled. */
+    fun providerKeys(ctx: Context): Map<String, String> {
+        val cfReady = Prefs.cloudflareToken(ctx).isNotEmpty() &&
+            Prefs.cloudflareAccountId(ctx).isNotEmpty()
+        return mapOf(
+            "Gemini" to Prefs.geminiKey(ctx),
+            "Groq" to Prefs.groqKey(ctx),
+            "Z.AI" to Prefs.zaiKey(ctx),
+            "OpenRouter" to Prefs.openRouterKey(ctx),
+            "SambaNova" to Prefs.sambaNovaKey(ctx),
+            "Cloudflare" to if (cfReady) Prefs.cloudflareToken(ctx) else "",
+            "Cohere" to Prefs.cohereKey(ctx),
+            "NVIDIA" to Prefs.nvidiaKey(ctx),
+            "Kilo" to if (Prefs.kiloEnabled(ctx)) "keyless" else "",
+            "OVHcloud" to if (Prefs.ovhEnabled(ctx)) "keyless" else ""
+        )
+    }
+
     fun testProvider(
         ctx: Context,
         provider: String,
@@ -113,18 +127,14 @@ object AiClient {
     ): RequestHandle {
         val handle = RequestHandle()
         val appCtx = ctx.applicationContext
-        val key = when (provider) {
-            "Gemini" -> Prefs.geminiKey(appCtx)
-            "Groq" -> Prefs.groqKey(appCtx)
-            else -> Prefs.zaiKey(appCtx)
-        }
+        val key = providerKeys(appCtx)[provider] ?: ""
         if (key.isEmpty()) {
             post { callback(null, ProviderLogic.userMessageBn(provider, ProviderErrorKind.NO_KEY)) }
             return handle
         }
         Thread {
             try {
-                val reply = callProvider(provider, key, "সংক্ষেপে উত্তর দাও।", emptyList(), "শুধু বলো: ঠিক আছে, মাস্টার।", handle)
+                val reply = callProvider(appCtx, provider, key, "সংক্ষেপে উত্তর দাও।", emptyList(), "শুধু বলো: ঠিক আছে, মাস্টার।", handle)
                 if (handle.cancelled) return@Thread
                 Prefs.recordProviderSuccess(appCtx, provider)
                 post { if (!handle.cancelled) callback(reply, null) }
@@ -143,7 +153,7 @@ object AiClient {
     }
 
     private fun callProvider(
-        provider: String, key: String, system: String,
+        ctx: Context, provider: String, key: String, system: String,
         history: List<ChatTurn>, userText: String, handle: RequestHandle
     ): String = when (provider) {
         "Gemini" -> callGemini(key, system, history, userText, handle)
@@ -152,10 +162,75 @@ object AiClient {
             "llama-3.3-70b-versatile", key, system, history, userText, handle,
             maxTokensField = "max_completion_tokens"
         )
-        else -> callOpenAiCompatible(
+        "Z.AI" -> callOpenAiCompatible(
             "https://api.z.ai/api/paas/v4/chat/completions",
             "glm-4.7-flash", key, system, history, userText, handle, disableThinking = true
         )
+        "OpenRouter" -> callOpenAiCompatible(
+            "https://openrouter.ai/api/v1/chat/completions",
+            "openrouter/free", key, system, history, userText, handle
+        )
+        "SambaNova" -> callOpenAiCompatible(
+            "https://api.sambanova.ai/v1/chat/completions",
+            "Meta-Llama-3.3-70B-Instruct", key, system, history, userText, handle
+        )
+        "Cloudflare" -> {
+            val accountId = Prefs.cloudflareAccountId(ctx)
+            if (!accountId.matches(Regex("[A-Za-z0-9_-]+"))) {
+                throw ProviderException(ProviderErrorKind.AUTH, "Cloudflare Account ID ঠিক নয়")
+            }
+            callOpenAiCompatible(
+                "https://api.cloudflare.com/client/v4/accounts/$accountId/ai/v1/chat/completions",
+                "@cf/meta/llama-3.3-70b-instruct-fp8-fast", key, system, history, userText, handle
+            )
+        }
+        "Cohere" -> callCohere(key, system, history, userText, handle)
+        "NVIDIA" -> callOpenAiCompatible(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            "meta/llama-3.3-70b-instruct", key, system, history, userText, handle
+        )
+        "Kilo" -> callOpenAiCompatible(
+            "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+            "kilo-auto/free", "", system, history, userText, handle
+        )
+        else -> callOpenAiCompatible( // OVHcloud anonymous lane
+            "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
+            "Meta-Llama-3_3-70B-Instruct", "", system, history, userText, handle
+        )
+    }
+
+    private fun callCohere(
+        key: String, system: String, history: List<ChatTurn>, userText: String, handle: RequestHandle
+    ): String {
+        val messages = JSONArray()
+        messages.put(JSONObject().put("role", "system").put("content", system))
+        history.takeLast(10).forEach { turn ->
+            messages.put(
+                JSONObject()
+                    .put("role", if (turn.fromUser) "user" else "assistant")
+                    .put("content", turn.text)
+            )
+        }
+        messages.put(JSONObject().put("role", "user").put("content", userText))
+        val body = JSONObject()
+            .put("model", "command-a-03-2025")
+            .put("messages", messages)
+            .put("temperature", 0.7)
+            .put("max_tokens", 800)
+        val json = httpPost(
+            "https://api.cohere.com/v2/chat", body.toString(),
+            mapOf("Authorization" to "Bearer $key"), handle
+        )
+        val content = json.optJSONObject("message")?.optJSONArray("content")
+            ?: throw ProviderException(ProviderErrorKind.EMPTY, safeError(json))
+        val sb = StringBuilder()
+        for (i in 0 until content.length()) {
+            val part = content.optJSONObject(i) ?: continue
+            if (part.optString("type") == "text") sb.append(part.optString("text"))
+        }
+        val text = sb.toString().trim()
+        if (text.isEmpty()) throw ProviderException(ProviderErrorKind.EMPTY, "খালি উত্তর")
+        return text
     }
 
     private fun post(block: () -> Unit) = Handler(Looper.getMainLooper()).post(block)
@@ -238,7 +313,8 @@ object AiClient {
         if (disableThinking) {
             body.put("thinking", JSONObject().put("type", "disabled"))
         }
-        val json = httpPost(url, body.toString(), mapOf("Authorization" to "Bearer $key"), handle)
+        val headers = if (key.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $key")
+        val json = httpPost(url, body.toString(), headers, handle)
         val choices = json.optJSONArray("choices")
             ?: throw ProviderException(ProviderErrorKind.EMPTY, safeError(json))
         val text = choices.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim() ?: ""

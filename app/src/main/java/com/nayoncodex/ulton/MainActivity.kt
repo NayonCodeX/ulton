@@ -98,6 +98,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshPanels()
         fetchWeather()
         greet()
+        UpdateManager.check(this, manual = false)
 
         findViewById<Button>(R.id.btnSend).setOnClickListener {
             val text = inputText.text.toString().trim().take(4000)
@@ -173,17 +174,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     // ---------- Theme ----------
-    private fun panelBg(accent: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = 18f
-        setColor(Color.rgb(6, 24, 48))
-        setStroke(2, accent)
+    private fun panelBg(accent: Int): GradientDrawable {
+        val d = Prefs.design(this)
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = d.corner
+            setColor(d.panel)
+            setStroke(2, accent)
+        }
     }
 
     private fun applyTheme() {
         val a = Prefs.accent(this)
+        val d = Prefs.design(this)
+        findViewById<View>(R.id.rootScroll).setBackgroundColor(d.bg)
         core.accent = a.primary; core.accentLight = a.light
-        wave.accent = a.primary
+        core.ringStyle = d.ringStyle
+        core.speedMul = d.speedMul
+        core.glowAlpha = d.glowAlpha
+        wave.accent = d.wave
         txtStatus.setTextColor(a.primary)
         txtOnline.setTextColor(a.primary)
         txtDate.setTextColor(a.light)
@@ -195,7 +204,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         inputText.background = panelBg(a.primary)
         btnMic.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.rgb(4, 40, 70))
+            setColor(d.panel)
             setStroke(4, a.primary)
         }
         btnMic.setTextColor(Color.WHITE)
@@ -210,14 +219,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun pickTheme() {
-        val names = Themes.all.map { it.name }.toTypedArray()
+        val options = Designs.all.map { "🎨 ${it.name}" } +
+            Themes.all.map { "রঙ: ${it.name}" }
         AlertDialog.Builder(this)
-            .setTitle("থিম রং বাছুন")
-            .setSingleChoiceItems(names, Prefs.themeIndex(this)) { dialog, which ->
-                Prefs.setThemeIndex(this, which)
+            .setTitle("ডিজাইন লুক / রঙ বাছুন")
+            .setItems(options.toTypedArray()) { _, which ->
+                if (which < Designs.all.size) {
+                    Prefs.setDesignIndex(this, which)
+                    toast("ডিজাইন: ${Designs.all[which].name}")
+                } else {
+                    val idx = which - Designs.all.size
+                    Prefs.setThemeIndex(this, idx)
+                    toast("রঙ: ${Themes.all[idx].name}")
+                }
                 applyTheme()
-                dialog.dismiss()
-                toast("থিম: ${Themes.all[which].name}")
             }
             .setNegativeButton("বাতিল", null)
             .show()
@@ -328,18 +343,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
         val net = networkLabel()
         val health = Prefs.providerHealth(this)
-        val hasKeys = mapOf(
-            "Gemini" to Prefs.geminiKey(this).isNotEmpty(),
-            "Groq" to Prefs.groqKey(this).isNotEmpty(),
-            "Z.AI" to Prefs.zaiKey(this).isNotEmpty()
-        )
+        val hasKeys = AiClient.providerKeys(this).mapValues { it.value.isNotEmpty() }
         val providerLine = ProviderLogic.statusLineBn(health, hasKeys, System.currentTimeMillis())
         txtSystem.text = "$weatherLine\nব্যাটারি: ${if (pct >= 0) bn(pct) + "%" else "—"} • $net\n$providerLine"
         val tasks = Prefs.taskList(this)
         val open = tasks.count { it.startsWith("0|") }
         val mem = Prefs.memoryList(this).size
         txtToday.text = "কাজ বাকি: ${bn(open)}টি\nMemory: ${bn(mem)}টি তথ্য"
-        val hasKey = Prefs.geminiKey(this).isNotEmpty() || Prefs.groqKey(this).isNotEmpty() || Prefs.zaiKey(this).isNotEmpty()
+        val hasKey = hasKeys.values.any { it }
         txtOnline.text = if (hasKey) "● ONLINE" else "● KEY দরকার"
     }
 
@@ -369,11 +380,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val name = Prefs.assistantName(this)
         val title = Prefs.userTitle(this)
         addMessage(false, "$salutation, $title। আমি $name — আপনার সেবায় হাজির। কথা বলতে মাইকে চাপ দিন, অথবা লিখুন।")
-        if (Prefs.geminiKey(this).isEmpty() && Prefs.groqKey(this).isEmpty() && Prefs.zaiKey(this).isEmpty()) {
+        if (AiClient.providerKeys(this).values.all { it.isEmpty() }) {
             addMessage(
                 false,
-                "একটা কথা, $title: AI উত্তরের জন্য Settings-এ আপনার Gemini, Groq অথবা Z.AI API কী বসাতে হবে। " +
-                    "কী ছাড়া ঘড়ি, Tasks, Memory আর থিম চলবে।"
+                "একটা কথা, $title: AI উত্তরের জন্য Settings-এ আপনার ফ্রি API কী বসাতে হবে " +
+                    "(Gemini/Groq/Z.AI ইত্যাদি), অথবা কী-ছাড়া Kilo/OVHcloud চালু রাখুন। " +
+                    "কী ছাড়াও ভয়েস কমান্ড, ঘড়ি, Tasks, Memory আর ডিজাইন চলবে।"
             )
         }
     }
@@ -405,6 +417,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun askUlton(userText: String, speakReply: Boolean) {
         if (busy) return
+        // Local voice/text commands first (open app, torch, design, ...).
+        val command = CommandParser.parse(userText)
+        if (command != null) {
+            addMessage(true, userText)
+            setState(CoreState.THINKING, "করছি, ${Prefs.userTitle(this)}…")
+            Commands.execute(this, command) { result ->
+                applyTheme()
+                addMessage(false, result)
+                if (speakReply) {
+                    speak(result)
+                } else {
+                    setState(CoreState.IDLE, "প্রস্তুত, ${Prefs.userTitle(this)}")
+                    if (callMode) listen()
+                }
+            }
+            return
+        }
         busy = true
         val gen = ++generation
         addMessage(true, userText)
@@ -425,8 +454,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (callMode) listen()
                 }
             } else {
-                val msg = if (Prefs.geminiKey(this).isEmpty() && Prefs.groqKey(this).isEmpty() && Prefs.zaiKey(this).isEmpty()) {
-                    "দুঃখিত ${Prefs.userTitle(this)}, এখনো API কী বসানো হয়নি। Settings-এ Gemini, Groq অথবা Z.AI কী বসান, তাহলেই আমি উত্তর দিতে পারবো।"
+                val msg = if (AiClient.providerKeys(this).values.all { it.isEmpty() }) {
+                    "দুঃখিত ${Prefs.userTitle(this)}, এখনো API কী বসানো হয়নি, কী-ছাড়া মস্তিষ্কও বন্ধ। Settings-এ ফ্রি কী বসান অথবা Kilo/OVHcloud চালু করুন।"
                 } else {
                     "দুঃখিত ${Prefs.userTitle(this)}, উত্তর আনতে পারলাম না। $error"
                 }

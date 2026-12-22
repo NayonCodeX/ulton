@@ -15,7 +15,9 @@ data class ProviderHealth(
 }
 
 object ProviderLogic {
-    val BASE_ORDER = listOf("Gemini", "Groq", "Z.AI")
+    val BASE_ORDER = listOf("Gemini", "Groq", "Z.AI", "OpenRouter", "SambaNova", "Cloudflare", "Cohere", "NVIDIA", "Kilo", "OVHcloud")
+    /** Providers usable without any API key (anonymous lane, can be disabled in Settings). */
+    val KEYLESS = setOf("Kilo", "OVHcloud")
     const val TOTAL_BUDGET_MS = 75_000L
     const val CONNECT_TIMEOUT_MS = 10_000
     const val READ_TIMEOUT_MS = 30_000
