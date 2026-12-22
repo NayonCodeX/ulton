@@ -12,57 +12,150 @@ import java.net.URL
 
 data class ChatTurn(val fromUser: Boolean, val text: String)
 
+/** Handle for cancelling an in-flight AI request. Late results are dropped. */
+class RequestHandle {
+    @Volatile var cancelled: Boolean = false
+        private set
+    @Volatile internal var connection: HttpURLConnection? = null
+
+    fun cancel() {
+        cancelled = true
+        try { connection?.disconnect() } catch (e: Exception) { /* best effort */ }
+    }
+}
+
+class ProviderException(
+    val kind: ProviderErrorKind,
+    message: String,
+    val retryAfterSec: Long? = null
+) : Exception(message)
+
 object AiClient {
 
-    /** Reply on main thread. provider = "Gemini"/"Groq"/"" ; error != null when failed. */
     fun ask(
         ctx: Context,
         history: List<ChatTurn>,
         userText: String,
         callback: (reply: String?, provider: String, error: String?) -> Unit
-    ) {
-        val geminiKey = Prefs.geminiKey(ctx)
-        val groqKey = Prefs.groqKey(ctx)
-        val zaiKey = Prefs.zaiKey(ctx)
-        val system = buildSystem(ctx)
+    ): RequestHandle {
+        val handle = RequestHandle()
+        val appCtx = ctx.applicationContext
+        val keys = mapOf(
+            "Gemini" to Prefs.geminiKey(appCtx),
+            "Groq" to Prefs.groqKey(appCtx),
+            "Z.AI" to Prefs.zaiKey(appCtx)
+        )
+        val system = buildSystem(appCtx)
         Thread {
-            var lastError: String? = null
-            if (geminiKey.isNotEmpty()) {
-                try {
-                    val reply = callGemini(geminiKey, system, history, userText)
-                    post { callback(reply, "Gemini", null) }
-                    return@Thread
-                } catch (e: Exception) {
-                    lastError = "Gemini: ${e.message}"
+            val startMs = System.currentTimeMillis()
+            val available = ProviderLogic.BASE_ORDER.filter { !keys[it].isNullOrEmpty() }
+            if (available.isEmpty()) {
+                if (!handle.cancelled) post { callback(null, "", "কোনো API কী দেওয়া হয়নি") }
+                return@Thread
+            }
+            val health = Prefs.providerHealth(appCtx)
+            var order = ProviderLogic.orderProviders(available, health, startMs)
+            val nonAuth = order.filter {
+                !(health[it]?.isCoolingDown(startMs) == true &&
+                    health[it]?.lastKind == ProviderErrorKind.AUTH)
+            }
+            if (nonAuth.isNotEmpty()) order = nonAuth
+
+            val errors = mutableListOf<String>()
+            for (provider in order) {
+                if (handle.cancelled) return@Thread
+                if (ProviderLogic.budgetLeftMs(startMs, System.currentTimeMillis()) <= 0) {
+                    errors.add("সময় বাজেট শেষ — আবার চেষ্টা করুন")
+                    break
+                }
+                var attempt = 0
+                while (true) {
+                    attempt++
+                    try {
+                        val reply = callProvider(provider, keys[provider] ?: "", system, history, userText, handle)
+                        if (handle.cancelled) return@Thread
+                        Prefs.recordProviderSuccess(appCtx, provider)
+                        post { if (!handle.cancelled) callback(reply, provider, null) }
+                        return@Thread
+                    } catch (e: ProviderException) {
+                        if (handle.cancelled || e.kind == ProviderErrorKind.CANCELLED) return@Thread
+                        Prefs.recordProviderFailure(appCtx, provider, e.kind, e.retryAfterSec)
+                        if (attempt == 1 && ProviderLogic.isRetryable(e.kind) &&
+                            ProviderLogic.budgetLeftMs(startMs, System.currentTimeMillis()) > 20_000
+                        ) {
+                            try { Thread.sleep(1500) } catch (ie: InterruptedException) { return@Thread }
+                            if (handle.cancelled) return@Thread
+                            continue
+                        }
+                        errors.add(ProviderLogic.userMessageBn(provider, e.kind))
+                        break
+                    } catch (e: Exception) {
+                        if (handle.cancelled) return@Thread
+                        val kind = ProviderLogic.classifyException(e.javaClass.name, e.message)
+                        Prefs.recordProviderFailure(appCtx, provider, kind, null)
+                        errors.add(ProviderLogic.userMessageBn(provider, kind))
+                        break
+                    }
                 }
             }
-            if (groqKey.isNotEmpty()) {
-                try {
-                    val reply = callOpenAiCompatible(
-                        "https://api.groq.com/openai/v1/chat/completions",
-                        "llama-3.3-70b-versatile", groqKey, system, history, userText, maxTokensField = "max_completion_tokens"
-                    )
-                    post { callback(reply, "Groq", null) }
-                    return@Thread
-                } catch (e: Exception) {
-                    lastError = (lastError?.plus(" | ") ?: "") + "Groq: ${e.message}"
-                }
+            if (!handle.cancelled) {
+                val err = if (errors.isEmpty()) "উত্তর পাওয়া যায়নি" else errors.joinToString(" | ")
+                post { if (!handle.cancelled) callback(null, "", err) }
             }
-            if (zaiKey.isNotEmpty()) {
-                try {
-                    val reply = callOpenAiCompatible(
-                        "https://api.z.ai/api/paas/v4/chat/completions",
-                        "glm-4.7-flash", zaiKey, system, history, userText, disableThinking = true
-                    )
-                    post { callback(reply, "Z.AI", null) }
-                    return@Thread
-                } catch (e: Exception) {
-                    lastError = (lastError?.plus(" | ") ?: "") + "Z.AI: ${e.message}"
-                }
-            }
-            val err = lastError ?: "কোনো API কী দেওয়া হয়নি"
-            post { callback(null, "", err) }
         }.start()
+        return handle
+    }
+
+    fun testProvider(
+        ctx: Context,
+        provider: String,
+        callback: (reply: String?, error: String?) -> Unit
+    ): RequestHandle {
+        val handle = RequestHandle()
+        val appCtx = ctx.applicationContext
+        val key = when (provider) {
+            "Gemini" -> Prefs.geminiKey(appCtx)
+            "Groq" -> Prefs.groqKey(appCtx)
+            else -> Prefs.zaiKey(appCtx)
+        }
+        if (key.isEmpty()) {
+            post { callback(null, ProviderLogic.userMessageBn(provider, ProviderErrorKind.NO_KEY)) }
+            return handle
+        }
+        Thread {
+            try {
+                val reply = callProvider(provider, key, "সংক্ষেপে উত্তর দাও।", emptyList(), "শুধু বলো: ঠিক আছে, মাস্টার।", handle)
+                if (handle.cancelled) return@Thread
+                Prefs.recordProviderSuccess(appCtx, provider)
+                post { if (!handle.cancelled) callback(reply, null) }
+            } catch (e: ProviderException) {
+                if (handle.cancelled) return@Thread
+                Prefs.recordProviderFailure(appCtx, provider, e.kind, e.retryAfterSec)
+                post { if (!handle.cancelled) callback(null, ProviderLogic.userMessageBn(provider, e.kind)) }
+            } catch (e: Exception) {
+                if (handle.cancelled) return@Thread
+                val kind = ProviderLogic.classifyException(e.javaClass.name, e.message)
+                Prefs.recordProviderFailure(appCtx, provider, kind, null)
+                post { if (!handle.cancelled) callback(null, ProviderLogic.userMessageBn(provider, kind)) }
+            }
+        }.start()
+        return handle
+    }
+
+    private fun callProvider(
+        provider: String, key: String, system: String,
+        history: List<ChatTurn>, userText: String, handle: RequestHandle
+    ): String = when (provider) {
+        "Gemini" -> callGemini(key, system, history, userText, handle)
+        "Groq" -> callOpenAiCompatible(
+            "https://api.groq.com/openai/v1/chat/completions",
+            "llama-3.3-70b-versatile", key, system, history, userText, handle,
+            maxTokensField = "max_completion_tokens"
+        )
+        else -> callOpenAiCompatible(
+            "https://api.z.ai/api/paas/v4/chat/completions",
+            "glm-4.7-flash", key, system, history, userText, handle, disableThinking = true
+        )
     }
 
     private fun post(block: () -> Unit) = Handler(Looper.getMainLooper()).post(block)
@@ -75,7 +168,7 @@ object AiClient {
         val memory = Prefs.memoryList(ctx)
         if (memory.isNotEmpty()) {
             sb.append("\nমাস্টার সম্পর্কে মনে রাখা তথ্য:\n")
-            memory.takeLast(30).forEach { sb.append("- ").append(it).append("\n") }
+            memory.takeLast(30).forEach { sb.append("- ").append(it.take(300)).append("\n") }
         }
         val tasks = Prefs.taskList(ctx).filter { it.startsWith("0|") }.map { it.drop(2) }
         if (tasks.isNotEmpty()) {
@@ -84,7 +177,9 @@ object AiClient {
         return sb.toString()
     }
 
-    private fun callGemini(key: String, system: String, history: List<ChatTurn>, userText: String): String {
+    private fun callGemini(
+        key: String, system: String, history: List<ChatTurn>, userText: String, handle: RequestHandle
+    ): String {
         val contents = JSONArray()
         history.takeLast(10).forEach { turn ->
             contents.put(
@@ -102,25 +197,26 @@ object AiClient {
             .put("contents", contents)
             .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 800))
         val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent"
-        val json = httpPost(url, body.toString(), mapOf("x-goog-api-key" to key))
+        val json = httpPost(url, body.toString(), mapOf("x-goog-api-key" to key), handle)
         val candidates = json.optJSONArray("candidates")
-            ?: throw Exception(safeError(json))
+            ?: throw ProviderException(ProviderErrorKind.EMPTY, safeError(json))
         if (candidates.length() == 0) {
             val blocked = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
-            throw Exception(if (blocked.isNotEmpty()) "উত্তর ব্লক হয়েছে ($blocked)" else "খালি উত্তর")
+            if (blocked.isNotEmpty()) throw ProviderException(ProviderErrorKind.BLOCKED, "উত্তর ব্লক হয়েছে ($blocked)")
+            throw ProviderException(ProviderErrorKind.EMPTY, "খালি উত্তর")
         }
         val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-            ?: throw Exception("উত্তর পড়া যায়নি")
+            ?: throw ProviderException(ProviderErrorKind.EMPTY, "উত্তর পড়া যায়নি")
         val sb = StringBuilder()
         for (i in 0 until parts.length()) sb.append(parts.optJSONObject(i)?.optString("text") ?: "")
         val text = sb.toString().trim()
-        if (text.isEmpty()) throw Exception("খালি উত্তর")
+        if (text.isEmpty()) throw ProviderException(ProviderErrorKind.EMPTY, "খালি উত্তর")
         return text
     }
 
     private fun callOpenAiCompatible(
         url: String, model: String, key: String,
-        system: String, history: List<ChatTurn>, userText: String,
+        system: String, history: List<ChatTurn>, userText: String, handle: RequestHandle,
         disableThinking: Boolean = false,
         maxTokensField: String = "max_tokens"
     ): String {
@@ -142,11 +238,11 @@ object AiClient {
         if (disableThinking) {
             body.put("thinking", JSONObject().put("type", "disabled"))
         }
-        val json = httpPost(url, body.toString(), mapOf("Authorization" to "Bearer $key"))
+        val json = httpPost(url, body.toString(), mapOf("Authorization" to "Bearer $key"), handle)
         val choices = json.optJSONArray("choices")
-            ?: throw Exception(safeError(json))
+            ?: throw ProviderException(ProviderErrorKind.EMPTY, safeError(json))
         val text = choices.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim() ?: ""
-        if (text.isEmpty()) throw Exception("খালি উত্তর")
+        if (text.isEmpty()) throw ProviderException(ProviderErrorKind.EMPTY, "খালি উত্তর")
         return text
     }
 
@@ -154,35 +250,57 @@ object AiClient {
         (json.optJSONObject("error")?.optString("message")?.takeIf { it.isNotEmpty() } ?: "খালি উত্তর")
             .take(200)
 
-    private fun httpPost(url: String, body: String, headers: Map<String, String>): JSONObject {
+    private fun httpPost(
+        url: String, body: String, headers: Map<String, String>, handle: RequestHandle
+    ): JSONObject {
         require(url.startsWith("https://")) { "শুধু HTTPS" }
+        if (handle.cancelled) throw ProviderException(ProviderErrorKind.CANCELLED, "বাতিল")
         val conn = URL(url).openConnection() as HttpURLConnection
+        handle.connection = conn
         conn.requestMethod = "POST"
-        conn.connectTimeout = 20000
-        conn.readTimeout = 60000
+        conn.connectTimeout = ProviderLogic.CONNECT_TIMEOUT_MS
+        conn.readTimeout = ProviderLogic.READ_TIMEOUT_MS
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (handle.cancelled) throw ProviderException(ProviderErrorKind.CANCELLED, "বাতিল")
             val code = conn.responseCode
+            val retryAfter = conn.getHeaderField("Retry-After")?.toLongOrNull()
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.let {
                 BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r ->
                     val buf = CharArray(8192); val sb = StringBuilder()
                     while (true) {
+                        if (handle.cancelled) throw ProviderException(ProviderErrorKind.CANCELLED, "বাতিল")
                         val n = r.read(buf); if (n < 0) break
                         sb.append(buf, 0, n)
-                        if (sb.length > 1_000_000) throw Exception("উত্তর অতিরিক্ত বড়")
+                        if (sb.length > 1_000_000) {
+                            throw ProviderException(ProviderErrorKind.UNKNOWN, "উত্তর অতিরিক্ত বড়")
+                        }
                     }
                     sb.toString()
                 }
             } ?: ""
+            if (handle.cancelled) throw ProviderException(ProviderErrorKind.CANCELLED, "বাতিল")
             val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
-            if (code !in 200..299) throw Exception(safeError(json).takeIf { it != "খালি উত্তর" } ?: "HTTP $code")
+            if (code !in 200..299) {
+                throw ProviderException(
+                    ProviderLogic.classifyHttp(code),
+                    safeError(json).takeIf { it != "খালি উত্তর" } ?: "HTTP $code",
+                    retryAfter
+                )
+            }
             return json
+        } catch (e: ProviderException) {
+            throw e
+        } catch (e: Exception) {
+            if (handle.cancelled) throw ProviderException(ProviderErrorKind.CANCELLED, "বাতিল")
+            throw ProviderException(ProviderLogic.classifyException(e.javaClass.name, e.message), e.message ?: "সমস্যা")
         } finally {
-            conn.disconnect()
+            handle.connection = null
+            try { conn.disconnect() } catch (e: Exception) { /* ignore */ }
         }
     }
 }
