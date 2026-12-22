@@ -77,6 +77,6 @@
         </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="কথা বলতে মাইকে চাপ দিন — কল মোডে Ulton উত্তর দিয়ে আবার শুনবে" android:textColor="#8FD8F2" android:textSize="12sp" android:layout_marginTop="4dp" />
 
-        <TextView android:id="@+id/txtCredit" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Ulton v1.0.1 • Made by Nayon Ahamed (NayonCodeX)" android:textColor="#6FA8C8" android:textSize="11sp" android:layout_marginTop="14dp" />
+        <TextView android:id="@+id/txtCredit" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Ulton v1.1.0 • Made by Nayon Ahamed (NayonCodeX)" android:textColor="#6FA8C8" android:textSize="11sp" android:layout_marginTop="14dp" />
     </LinearLayout>
 </ScrollView>
