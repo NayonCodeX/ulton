@@ -7,6 +7,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -61,6 +62,10 @@ object Prefs {
     fun speakerOn(ctx: Context) = sp(ctx).getBoolean("speaker", true)
     fun setSpeakerOn(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("speaker", on).apply()
 
+    // Voice recognition language: "bn-BD", "en-US", or "auto"
+    fun voiceLang(ctx: Context) = sp(ctx).getString("voice_lang", "bn-BD") ?: "bn-BD"
+    fun setVoiceLang(ctx: Context, lang: String) = sp(ctx).edit().putString("voice_lang", lang).apply()
+
     // API keys: encrypted with Android KeyStore, only on this device
     fun geminiKey(ctx: Context) = decrypt(sp(ctx).getString("k_gemini", "") ?: "")
     fun groqKey(ctx: Context) = decrypt(sp(ctx).getString("k_groq", "") ?: "")
@@ -75,8 +80,66 @@ object Prefs {
         sp(ctx).edit().putString("k_gemini", enc[0])
             .putString("k_groq", enc[1])
             .putString("k_zai", enc[2])
-            .putString("k_news", enc[3]).apply()
+            .putString("k_news", enc[3])
+            .remove("provider_health").apply()
         return true
+    }
+
+    // Provider health/cooldown (no keys stored here, only status + timestamps)
+    fun providerHealth(ctx: Context): Map<String, ProviderHealth> {
+        val raw = sp(ctx).getString("provider_health", "") ?: ""
+        if (raw.isEmpty()) return emptyMap()
+        val out = mutableMapOf<String, ProviderHealth>()
+        try {
+            val obj = JSONObject(raw)
+            for (name in ProviderLogic.BASE_ORDER) {
+                val o = obj.optJSONObject(name) ?: continue
+                val kindName = o.optString("kind")
+                out[name] = ProviderHealth(
+                    provider = name,
+                    lastKind = if (kindName.isEmpty()) null
+                        else try { ProviderErrorKind.valueOf(kindName) } catch (e: Exception) { null },
+                    lastFailureAtMs = o.optLong("failAt"),
+                    cooldownUntilMs = o.optLong("coolUntil"),
+                    lastSuccessAtMs = o.optLong("okAt")
+                )
+            }
+        } catch (e: Exception) { /* empty */ }
+        return out
+    }
+
+    private fun saveProviderHealth(ctx: Context, health: Map<String, ProviderHealth>) {
+        val obj = JSONObject()
+        health.forEach { (name, h) ->
+            obj.put(name, JSONObject()
+                .put("kind", h.lastKind?.name ?: "")
+                .put("failAt", h.lastFailureAtMs)
+                .put("coolUntil", h.cooldownUntilMs)
+                .put("okAt", h.lastSuccessAtMs))
+        }
+        sp(ctx).edit().putString("provider_health", obj.toString()).apply()
+    }
+
+    fun recordProviderSuccess(ctx: Context, provider: String) {
+        val health = providerHealth(ctx).toMutableMap()
+        val now = System.currentTimeMillis()
+        health[provider] = ProviderHealth(provider, null, health[provider]?.lastFailureAtMs ?: 0L, 0L, now)
+        saveProviderHealth(ctx, health)
+    }
+
+    fun recordProviderFailure(ctx: Context, provider: String, kind: ProviderErrorKind, retryAfterSec: Long?) {
+        if (kind == ProviderErrorKind.CANCELLED) return
+        val health = providerHealth(ctx).toMutableMap()
+        val now = System.currentTimeMillis()
+        val cooldown = ProviderLogic.cooldownMs(kind, retryAfterSec)
+        health[provider] = ProviderHealth(
+            provider = provider,
+            lastKind = kind,
+            lastFailureAtMs = now,
+            cooldownUntilMs = if (cooldown > 0) now + cooldown else 0L,
+            lastSuccessAtMs = health[provider]?.lastSuccessAtMs ?: 0L
+        )
+        saveProviderHealth(ctx, health)
     }
 
     private fun secretKey(): SecretKey {
