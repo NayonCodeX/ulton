@@ -142,25 +142,69 @@ class SettingsActivity : HudActivity() {
             val ok = Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())
             toast(if (ok) "কী সেভ হয়েছে, মাস্টার" else "কী সেভ হয়নি — ফাঁকা জায়গা/ভুল ফরম্যাট আছে কিনা দেখুন")
         }
-        button(col, "🔌 সংযোগ টেস্ট করুন") {
-            if (!Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())) {
-                toast("কী সেভ হয়নি — ফরম্যাট ঠিক করুন"); return@button
-            }
-            toast("টেস্ট চলছে…")
-            AiClient.ask(this, emptyList(), "শুধু বলো: ঠিক আছে, মাস্টার।") { reply, provider, error ->
-                if (reply != null) {
-                    AlertDialog.Builder(this)
-                        .setTitle("✅ সংযোগ ঠিক আছে ($provider)")
-                        .setMessage(reply)
-                        .setPositiveButton("ঠিক আছে", null).show()
-                } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("❌ সংযোগ হয়নি")
-                        .setMessage(error ?: "অজানা সমস্যা")
-                        .setPositiveButton("ঠিক আছে", null).show()
+        label(col, "মস্তিষ্কের অবস্থা")
+        val statusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(180, 225, 245))
+            setPadding(0, 8, 0, 8)
+        }
+        col.addView(statusView)
+        fun refreshStatus() {
+            val health = Prefs.providerHealth(this)
+            val hasKeys = mapOf(
+                "Gemini" to Prefs.geminiKey(this).isNotEmpty(),
+                "Groq" to Prefs.groqKey(this).isNotEmpty(),
+                "Z.AI" to Prefs.zaiKey(this).isNotEmpty()
+            )
+            statusView.text = ProviderLogic.statusLineBn(health, hasKeys, System.currentTimeMillis())
+        }
+        refreshStatus()
+        for (provider in ProviderLogic.BASE_ORDER) {
+            button(col, "🔌 $provider টেস্ট করুন") {
+                if (!Prefs.saveKeys(this, gemini.text.toString(), groq.text.toString(), zai.text.toString(), news.text.toString())) {
+                    toast("কী সেভ হয়নি — ফরম্যাট ঠিক করুন"); return@button
+                }
+                toast("$provider টেস্ট চলছে…")
+                AiClient.testProvider(this, provider) { reply, error ->
+                    refreshStatus()
+                    if (reply != null) {
+                        AlertDialog.Builder(this)
+                            .setTitle("✅ $provider ঠিক আছে")
+                            .setMessage(reply)
+                            .setPositiveButton("ঠিক আছে", null).show()
+                    } else {
+                        AlertDialog.Builder(this)
+                            .setTitle("❌ $provider হয়নি")
+                            .setMessage(error ?: "অজানা সমস্যা")
+                            .setPositiveButton("ঠিক আছে", null).show()
+                    }
                 }
             }
         }
+        label(col, "ভয়েস ভাষা (শোনা ও বলা)")
+        button(col, "🗣 ভাষা বদলান (এখন: ${when (Prefs.voiceLang(this)) { "en-US" -> "English"; "auto" -> "Auto"; else -> "বাংলা" }})") {
+            val options = arrayOf("বাংলা (bn-BD)", "English (en-US)", "Auto")
+            val values = arrayOf("bn-BD", "en-US", "auto")
+            val current = values.indexOf(Prefs.voiceLang(this)).coerceAtLeast(0)
+            AlertDialog.Builder(this)
+                .setTitle("ভয়েস ভাষা বাছুন")
+                .setSingleChoiceItems(options, current) { dialog, which ->
+                    Prefs.setVoiceLang(this, values[which])
+                    dialog.dismiss()
+                    recreate()
+                }
+                .setNegativeButton("বাতিল", null).show()
+        }
+        label(col, "গোপনীয়তা")
+        note(
+            col,
+            "• মাইক শুধু আপনি চাপ দিলেই চালু হয়; গোপন রেকর্ডিং কখনো নয়।\n" +
+                "• আপনার কথা ফোনের speech সার্ভিসে যায় (যেমন Google), সেটা ক্লাউড হতে পারে।\n" +
+                "• লেখা প্রশ্ন বেছে নেওয়া AI প্রোভাইডারে (Gemini/Groq/Z.AI) যায়।\n" +
+                "• লোকেশন শুধু আবহাওয়ার জন্য Open-Meteo-তে যায়, তাও চাপ দিলে।\n" +
+                "• NewsData.io কী খবরের অনুরোধের সঙ্গে ওই সার্ভিসে যায়।\n" +
+                "• সব API কী শুধু এই ফোনে এনক্রিপ্ট করে থাকে, লগে কখনো যায় না।"
+        )
         label(col, "থিম রং")
         button(col, "🎨 থিম রং বদলান (এখন: ${Prefs.accent(this).name})") {
             val names = Themes.all.map { it.name }.toTypedArray()
@@ -173,7 +217,7 @@ class SettingsActivity : HudActivity() {
                 }
                 .setNegativeButton("বাতিল", null).show()
         }
-        note(col, "Ulton v1.0.1\nMade by Nayon Ahamed (NayonCodeX)")
+        note(col, "Ulton v1.1.0\nMade by Nayon Ahamed (NayonCodeX)")
         button(col, "GitHub: NayonCodeX") { openUrl("https://github.com/NayonCodeX") }
         button(col, "Facebook") { openUrl("https://www.facebook.com/NayonAhamedOfficial") }
     }
