@@ -10,7 +10,7 @@ Ulton is a free AI voice assistant Android app by **Nayon Ahamed (NayonCodeX)** 
 
 [![Android](https://img.shields.io/badge/Android-APK-3DDC84?logo=android&logoColor=white)](#-download)
 [![Kotlin](https://img.shields.io/badge/Kotlin-1.9-7F52FF?logo=kotlin&logoColor=white)](#)
-[![Version](https://img.shields.io/badge/version-1.0.1-00E5FF)](#)
+[![Version](https://img.shields.io/badge/version-1.1.0-00E5FF)](#)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 <img src="docs/logo-preview.png" width="640" alt="Ulton logo preview" />
@@ -58,9 +58,25 @@ APK ডাউনলোড করে ফোনে ইনস্টল করুন
 - ব্যাকআপ বন্ধ (`allowBackup=false`), শুধু দরকারি অনুমতি: মাইক (কলের সময়) ও মোটামুটি লোকেশন (আবহাওয়া, চাইলে)
 - কোনো থার্ড-পার্টি লাইব্রেরি নেই; release বিল্ডে R8 minify চালু
 
+## 🆕 v1.1.0 (Phase 1)
+
+- ⏹ **STOP সত্যিই থামায়** — AI রিকোয়েস্ট বাতিল হয়, দেরিতে উত্তর এসে বলবে না
+- 🧠 স্মার্ট fallback: এরর ভাগ (ভুল কী / লিমিট / নেট / timeout / সার্ভার), কুলডাউন, প্রোভাইডার স্ট্যাটাস SYSTEM প্যানেল ও Settings-এ, প্রতি প্রোভাইডার আলাদা টেস্ট
+- ⏱ টাইমআউট: connect 10s, read 30s, মোট বাজেট 75s — মিনিটের পর মিনিট আটকাবে না
+- 🎙 ভয়েস: ব্যাকগ্রাউন্ডে গেলে মাইক/TTS থামে, কথা বলার মাঝে মাইকে চাপ দিলে থামিয়ে শুনবে (barge-in), লাইভ লেখা (partial), বাংলা / English / Auto ভাষা
+- 🔋 Core অ্যানিমেশন স্ক্রিনে না থাকলে থামে, ব্যাটারি সেভারে ধীর হয়
+- ✅ ইউনিট টেস্ট + lint + build GitHub Actions-এ
+
+## 🔏 Privacy disclosure
+
+- মাইক শুধু আপনি চাপ দিলেই চালু হয়; গোপন রেকর্ডিং কখনো নয়
+- আপনার কথা ফোনের speech সার্ভিসে যায় (যেমন Google), সেটা ক্লাউড হতে পারে
+- লেখা প্রশ্ন বেছে নেওয়া AI প্রোভাইডারে (Gemini/Groq/Z.AI) যায়
+- লোকেশন শুধু আবহাওয়ার জন্য Open-Meteo-তে, তাও চাপ দিলে; NewsData.io কী খবরের অনুরোধের সঙ্গে ওই সার্ভিসে যায়
+
 ## 🛠 Build
 
-GitHub Actions প্রতিটি push-এ debug APK বিল্ড করে (`.github/workflows/build.yml`)।
+GitHub Actions প্রতিটি push-এ unit test + lint চালিয়ে তারপর debug APK বিল্ড করে (`.github/workflows/build.yml`)।
 লোকালে: Android Studio দিয়ে প্রজেক্ট খুলে Run করুন।
 
 - Kotlin, minSdk 26, targetSdk 34
