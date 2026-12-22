@@ -41,8 +41,8 @@ object LiveData {
         require(url.startsWith("https://")) { "শুধু HTTPS" }
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
+        conn.connectTimeout = ProviderLogic.CONNECT_TIMEOUT_MS
+        conn.readTimeout = 20000
         try {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -62,7 +62,7 @@ object LiveData {
                 val msg = (json.optJSONObject("results")?.optString("message")
                     ?: json.optString("message").takeIf { it.isNotEmpty() }
                     ?: "HTTP $code").take(200)
-                throw Exception(msg)
+                throw Exception(ProviderLogic.userMessageBn("সার্ভিস", ProviderLogic.classifyHttp(code)))
             }
             return json
         } finally {
